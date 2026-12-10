@@ -1,0 +1,316 @@
+import { useEffect, useState } from 'react';
+import {
+  Box,
+  Check,
+  Copy,
+  Pencil,
+  RotateCcw,
+  Trash2,
+  X
+} from 'lucide-react';
+import SpecularButton from './SpecularButton';
+import HoldButton from './HoldButton';
+import { buildSandboxDoc } from '../data/initialAnimations';
+
+const PREVIEW_THEMES = [
+  { id: 'soft', color: '#F5F5F5', label: 'Abu Lembut' },
+  { id: 'light', color: '#FFFFFF', label: 'Putih Bersih' },
+  { id: 'dark', color: '#1A1A1A', label: 'Gelap' }
+];
+
+const CODE_TABS = [
+  { id: 'jsx', label: 'JSX / Komponen' },
+  { id: 'css', label: 'CSS' },
+  { id: 'html', label: 'HTML Preview' }
+];
+
+export default function VaultDetailModal({ item, onClose, onEdit, onDelete }) {
+  const [activeTab, setActiveTab] = useState('jsx');
+  const [previewBg, setPreviewBg] = useState('#F5F5F5');
+  const [replayKey, setReplayKey] = useState(0);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    setActiveTab('jsx');
+    setPreviewBg('#F5F5F5');
+    setReplayKey(0);
+    setCopied(false);
+  }, [item?.id]);
+
+  useEffect(() => {
+    const handleKeyDown = e => {
+      if (e.key === 'Escape') {
+        onClose?.();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
+  if (!item) return null;
+
+  const activeCode =
+    activeTab === 'jsx'
+      ? item.componentCode || '// Belum ada kode JSX untuk komponen ini'
+      : activeTab === 'css'
+        ? item.cssCode || '/* Tidak ada kode CSS terpisah untuk komponen ini */'
+        : item.previewHtml || '<!-- Belum ada kode HTML preview -->';
+
+  const handleCopyCode = async () => {
+    try {
+      await navigator.clipboard.writeText(activeCode);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    } catch {
+      // Abaikan jika gagal menyalin
+    }
+  };
+
+  return (
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 bg-[#1A1A1A]/45 backdrop-blur-[3px] flex items-center justify-center p-4 sm:p-6"
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={item.title}
+        onClick={e => e.stopPropagation()}
+        className="w-full max-w-[1040px] max-h-[90vh] rounded-3xl bg-[#FFFFFF] border border-[#D3D3D3] shadow-[0_28px_70px_-15px_rgba(26,26,26,0.28)] flex flex-col overflow-hidden"
+      >
+        {/* =========================================================
+            HEADER MODAL: KATEGORI, JUDUL, HOLD EDIT & HOLD HAPUS
+           ========================================================= */}
+        <div className="px-5 sm:px-7 py-4 border-b border-[#E5E5E5] flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="px-3 py-1 rounded-full bg-[#FFFFF0] border border-[#FF8C00] text-[11px] font-extrabold uppercase tracking-wider text-[#FF8C00] shrink-0">
+              {item.category}
+            </span>
+            <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-[#1A1A1A] truncate">
+              {item.title}
+            </h2>
+          </div>
+
+          {/* Aksi Kanan: Hold Edit, Hold Hapus, dan Tombol Tutup */}
+          <div className="flex items-center gap-2.5">
+            <HoldButton
+              size="sm"
+              radius={10}
+              backgroundColor="#F5F5F5"
+              fillColor="#FF8C00"
+              textColor="#1A1A1A"
+              fillTextColor="#1A1A1A"
+              icon={<Pencil size={13} />}
+              doneIcon={<Check size={13} />}
+              doneLabel="Membuka..."
+              holdTime={1100}
+              releaseTime={200}
+              wave
+              waveAmplitude={5}
+              glow
+              resetAfter={600}
+              onHold={() => onEdit?.(item)}
+              className="text-xs font-bold border border-[#D3D3D3]"
+            >
+              Edit
+            </HoldButton>
+
+            <HoldButton
+              size="sm"
+              radius={10}
+              backgroundColor="#FEF2F2"
+              fillColor="#DC2626"
+              textColor="#DC2626"
+              fillTextColor="#FFFFFF"
+              icon={<Trash2 size={13} />}
+              doneIcon={<Check size={13} />}
+              doneLabel="Terhapus"
+              holdTime={1400}
+              releaseTime={200}
+              wave
+              waveAmplitude={5}
+              glow
+              resetAfter={600}
+              onHold={() => onDelete?.(item.id)}
+              className="text-xs font-bold border border-[#FECACA]"
+            >
+              Hapus
+            </HoldButton>
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Tutup popup"
+              className="w-9 h-9 rounded-xl bg-[#F5F5F5] hover:bg-[#1A1A1A] text-[#1A1A1A] hover:text-[#FFFFFF] border border-[#D3D3D3] flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <X size={16} />
+            </button>
+          </div>
+        </div>
+
+        {/* =========================================================
+            KONTEN UTAMA 2 KOLOM: SANDBOX PREVIEW & CODE VIEWER
+           ========================================================= */}
+        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-[#E5E5E5] overflow-y-auto lg:overflow-hidden">
+          {/* KOLOM KIRI: LIVE SANDBOX PREVIEW */}
+          <div className="p-5 sm:p-6 flex flex-col gap-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#A9A9A9]">
+                Live Sandbox Preview
+              </span>
+
+              <div className="flex items-center gap-2.5">
+                {/* Pilihan Tema Latar Sandbox */}
+                <div className="flex items-center gap-1.5">
+                  {PREVIEW_THEMES.map(theme => {
+                    const isSelected = previewBg === theme.color;
+                    return (
+                      <button
+                        key={theme.id}
+                        type="button"
+                        title={theme.label}
+                        aria-label={theme.label}
+                        onClick={() => setPreviewBg(theme.color)}
+                        style={{ backgroundColor: theme.color }}
+                        className={`w-6 h-6 rounded-full border transition-all cursor-pointer ${
+                          isSelected
+                            ? 'border-[#FF8C00] ring-2 ring-[#FF8C00]/35 scale-105'
+                            : 'border-[#D3D3D3] hover:scale-105'
+                        }`}
+                      />
+                    );
+                  })}
+                </div>
+
+                {/* Tombol Replay (SpecularButton) */}
+                <SpecularButton
+                  size="sm"
+                  radius={10}
+                  tint="#F5F5F5"
+                  tintOpacity={0.96}
+                  textColor="#1A1A1A"
+                  lineColor="#FF8C00"
+                  baseColor="#D3D3D3"
+                  intensity={1.1}
+                  idleIntensity={0.35}
+                  shineSize={10}
+                  shineFade={34}
+                  thickness={1.2}
+                  glow={0.75}
+                  followMouse
+                  proximity={180}
+                  onClick={() => setReplayKey(prev => prev + 1)}
+                  className="text-xs font-bold"
+                  style={{ height: '32px', padding: '0 12px' }}
+                >
+                  <RotateCcw size={13} />
+                  <span>Replay</span>
+                </SpecularButton>
+              </div>
+            </div>
+
+            {/* Area Iframe Sandbox */}
+            <div
+              style={{ backgroundColor: previewBg }}
+              className="flex-1 min-h-[280px] sm:min-h-[320px] rounded-2xl border border-[#D3D3D3]/80 overflow-hidden transition-colors"
+            >
+              <iframe
+                key={`${item.id}-${replayKey}-${previewBg}`}
+                title={`Sandbox ${item.title}`}
+                srcDoc={buildSandboxDoc(item, previewBg)}
+                sandbox="allow-scripts"
+                className="w-full h-full border-0"
+              />
+            </div>
+
+            {/* Info Dependensi */}
+            <div className="px-4 py-3 rounded-xl bg-[#FAFAFA] border border-[#E5E5E5] flex items-center gap-2.5 text-xs font-bold text-[#1A1A1A]">
+              <Box size={15} className="text-[#FF8C00] shrink-0" />
+              <span className="truncate">
+                {item.dependencies?.trim()
+                  ? item.dependencies
+                  : 'Tanpa dependensi eksternal (Pure CSS/React)'}
+              </span>
+            </div>
+          </div>
+
+          {/* KOLOM KANAN: TAB KODE & SALIN KODE */}
+          <div className="p-5 sm:p-6 flex flex-col gap-4 min-h-0">
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              {/* Tab JSX / CSS / HTML (SpecularButton) */}
+              <div className="p-1 rounded-xl bg-[#F5F5F5] border border-[#E5E5E5] inline-flex items-center gap-1">
+                {CODE_TABS.map(tab => {
+                  const isActive = activeTab === tab.id;
+                  return (
+                    <SpecularButton
+                      key={tab.id}
+                      size="sm"
+                      radius={9}
+                      tint={isActive ? '#FFFFFF' : '#F5F5F5'}
+                      tintOpacity={isActive ? 1 : 0.4}
+                      textColor={isActive ? '#1A1A1A' : '#82858B'}
+                      lineColor="#FF8C00"
+                      baseColor={isActive ? '#D3D3D3' : 'transparent'}
+                      intensity={isActive ? 1.15 : 0.9}
+                      idleIntensity={isActive ? 0.45 : 0.1}
+                      shineSize={10}
+                      shineFade={32}
+                      thickness={1.2}
+                      glow={isActive ? 0.8 : 0.4}
+                      followMouse
+                      proximity={160}
+                      onClick={() => {
+                        setActiveTab(tab.id);
+                        setCopied(false);
+                      }}
+                      className={`text-xs ${isActive ? 'font-extrabold' : 'font-semibold'}`}
+                      style={{
+                        height: '32px',
+                        padding: '0 12px',
+                        boxShadow: isActive ? undefined : 'none'
+                      }}
+                    >
+                      {tab.label}
+                    </SpecularButton>
+                  );
+                })}
+              </div>
+
+              {/* Tombol Salin Kode (SpecularButton) */}
+              <SpecularButton
+                size="sm"
+                radius={10}
+                tint="#FF8C00"
+                tintOpacity={1}
+                textColor="#1A1A1A"
+                lineColor="#FFF7ED"
+                baseColor="#D97706"
+                intensity={1.15}
+                idleIntensity={0.4}
+                shineSize={12}
+                shineFade={34}
+                thickness={1.4}
+                glow={0.95}
+                followMouse
+                proximity={200}
+                onClick={handleCopyCode}
+                className="text-xs font-extrabold"
+                style={{ height: '36px', padding: '0 14px' }}
+              >
+                {copied ? <Check size={14} strokeWidth={2.5} /> : <Copy size={14} />}
+                <span>{copied ? 'Tersalin!' : 'Salin Kode'}</span>
+              </SpecularButton>
+            </div>
+
+            {/* Area Tampilan Kode */}
+            <div className="flex-1 min-h-[280px] sm:min-h-[340px] rounded-2xl bg-[#FAFAFA] border border-[#E5E5E5] p-4 overflow-auto">
+              <pre className="text-xs sm:text-[13px] leading-relaxed font-mono text-[#1A1A1A] whitespace-pre">
+                <code>{activeCode}</code>
+              </pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

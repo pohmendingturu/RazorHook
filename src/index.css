@@ -1,0 +1,32 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+}
+
+:root {
+  --rh-white: #FFFFFF;
+  --rh-ivory: #FFFFF0;
+  --rh-offwhite: #F5F5F5;
+  --rh-lightgray: #D3D3D3;
+  --rh-darkgray: #A9A9A9;
+  --rh-ink: #1A1A1A;
+  --rh-orange: #FF8C00;
+}
+
+html,
+body,
+#root,
+button,
+input,
+textarea,
+select {
+  font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+}
+
+body {
+  background-color: var(--rh-white);
+  color: var(--rh-ink);
+  margin: 0;
+  -webkit-font-smoothing: antialiased;
+}

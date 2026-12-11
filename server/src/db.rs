@@ -21,12 +21,22 @@ pub async fn init_pool(database_url: &str) -> Result<PgPool, sqlx::Error> {
           category TEXT NOT NULL,
           is_new BOOLEAN NOT NULL DEFAULT TRUE,
           dependencies TEXT NOT NULL DEFAULT '',
+          description TEXT NOT NULL DEFAULT '',
           component_code TEXT NOT NULL DEFAULT '',
           css_code TEXT NOT NULL DEFAULT '',
           preview_html TEXT NOT NULL DEFAULT '',
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
           updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         )
+        "#,
+    )
+    .execute(&pool)
+    .await?;
+
+    sqlx::query(
+        r#"
+        ALTER TABLE animations
+        ADD COLUMN IF NOT EXISTS description TEXT NOT NULL DEFAULT ''
         "#,
     )
     .execute(&pool)

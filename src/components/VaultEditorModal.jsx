@@ -223,7 +223,8 @@ function AnimatedCodeTextarea({
   value,
   onChange,
   placeholders = ['// Ketik kode di sini...'],
-  rows = 5
+  rows = 5,
+  isProse = false
 }) {
   const [isFocused, setIsFocused] = useState(false);
 
@@ -238,7 +239,9 @@ function AnimatedCodeTextarea({
       {!value && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute top-3.5 left-4 right-4 text-xs sm:text-[13px] font-mono leading-relaxed"
+          className={`pointer-events-none absolute top-3.5 left-4 right-4 text-xs sm:text-[13px] leading-relaxed ${
+            isProse ? 'font-sans' : 'font-mono'
+          }`}
         >
           <TextType
             text={placeholders}
@@ -265,8 +268,10 @@ function AnimatedCodeTextarea({
         onFocus={() => setIsFocused(true)}
         onBlur={() => setIsFocused(false)}
         onChange={e => onChange(e.target.value)}
-        spellCheck={false}
-        className="relative z-10 w-full px-4 py-3.5 bg-transparent text-xs sm:text-[13px] font-mono leading-relaxed text-[#1A1A1A] caret-[#FF8C00] outline-none resize-y"
+        spellCheck={isProse}
+        className={`relative z-10 w-full px-4 py-3.5 bg-transparent text-xs sm:text-[13px] leading-relaxed text-[#1A1A1A] caret-[#FF8C00] outline-none resize-y ${
+          isProse ? 'font-sans' : 'font-mono'
+        }`}
       />
     </div>
   );
@@ -278,6 +283,7 @@ export default function VaultEditorModal({ initialItem, onClose, onSave }) {
   const [title, setTitle] = useState(initialItem?.title || '');
   const [category, setCategory] = useState(initialItem?.category || 'Buttons');
   const [dependencies, setDependencies] = useState(initialItem?.dependencies || '');
+  const [description, setDescription] = useState(initialItem?.description || '');
   const [previewHtml, setPreviewHtml] = useState(initialItem?.previewHtml || '');
   const [cssCode, setCssCode] = useState(initialItem?.cssCode || '');
   const [componentCode, setComponentCode] = useState(initialItem?.componentCode || '');
@@ -289,6 +295,7 @@ export default function VaultEditorModal({ initialItem, onClose, onSave }) {
     setTitle(initialItem?.title || '');
     setCategory(initialItem?.category || 'Buttons');
     setDependencies(initialItem?.dependencies || '');
+    setDescription(initialItem?.description || '');
     setPreviewHtml(initialItem?.previewHtml || '');
     setCssCode(initialItem?.cssCode || '');
     setComponentCode(initialItem?.componentCode || '');
@@ -314,6 +321,7 @@ export default function VaultEditorModal({ initialItem, onClose, onSave }) {
       title: cleanTitle,
       category: category.trim() || 'Components',
       dependencies: dependencies.trim(),
+      description: description.trim(),
       previewHtml: previewHtml.trim(),
       cssCode: cssCode.trim(),
       componentCode: componentCode.trim(),
@@ -474,7 +482,29 @@ export default function VaultEditorModal({ initialItem, onClose, onSave }) {
               />
             </div>
 
-            {/* Baris 3: Markup Pratinjau HTML & Kode CSS */}
+            {/* Baris 3: Keterangan & Panduan Kustomisasi Lengkap */}
+            <div className="space-y-2">
+              <label
+                htmlFor="vault-description-input"
+                className="block text-xs font-extrabold text-[#1A1A1A]"
+              >
+                Keterangan & Panduan Kustomisasi (Ukuran, Warna, Kecepatan, Props)
+              </label>
+
+              <AnimatedCodeTextarea
+                id="vault-description-input"
+                rows={5}
+                isProse
+                value={description}
+                onChange={setDescription}
+                placeholders={[
+                  'Tulis cara lengkap mengubah ukuran, warna, durasi/kecepatan, dan daftar props komponen...',
+                  'Contoh: 1. Ukuran: ubah fontSize atau className="text-4xl". 2. Warna: atur prop scrambleColor="#FF8C00"...'
+                ]}
+              />
+            </div>
+
+            {/* Baris 4: Markup Pratinjau HTML & Kode CSS */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <label
@@ -517,7 +547,7 @@ export default function VaultEditorModal({ initialItem, onClose, onSave }) {
               </div>
             </div>
 
-            {/* Baris 4: Kode Komponen Utama (JSX / TSX) */}
+            {/* Baris 5: Kode Komponen Utama (JSX / TSX) */}
             <div className="space-y-2">
               <label
                 htmlFor="vault-jsx-input"

@@ -21,7 +21,8 @@ const PREVIEW_THEMES = [
 const CODE_TABS = [
   { id: 'jsx', label: 'JSX / Komponen' },
   { id: 'css', label: 'CSS' },
-  { id: 'html', label: 'HTML Preview' }
+  { id: 'html', label: 'HTML Preview' },
+  { id: 'guide', label: 'Keterangan' }
 ];
 
 export default function VaultDetailModal({ item, onClose, onEdit, onDelete }) {
@@ -49,16 +50,21 @@ export default function VaultDetailModal({ item, onClose, onEdit, onDelete }) {
 
   if (!item) return null;
 
-  const activeCode =
+  const isGuideTab = activeTab === 'guide';
+
+  const activeContent =
     activeTab === 'jsx'
       ? item.componentCode || '// Belum ada kode JSX untuk komponen ini'
       : activeTab === 'css'
         ? item.cssCode || '/* Tidak ada kode CSS terpisah untuk komponen ini */'
-        : item.previewHtml || '<!-- Belum ada kode HTML preview -->';
+        : activeTab === 'html'
+          ? item.previewHtml || '<!-- Belum ada kode HTML preview -->'
+          : item.description?.trim() ||
+            'Belum ada keterangan cara kustomisasi untuk komponen ini. Klik tombol Edit untuk menambahkan panduan ukuran, warna, dan konfigurasi.';
 
   const handleCopyCode = async () => {
     try {
-      await navigator.clipboard.writeText(activeCode);
+      await navigator.clipboard.writeText(activeContent);
       setCopied(true);
       setTimeout(() => setCopied(false), 1600);
     } catch {
@@ -149,7 +155,7 @@ export default function VaultDetailModal({ item, onClose, onEdit, onDelete }) {
         </div>
 
         {/* =========================================================
-            KONTEN UTAMA 2 KOLOM: SANDBOX PREVIEW & CODE VIEWER
+            KONTEN UTAMA 2 KOLOM: SANDBOX PREVIEW & CODE / KETERANGAN
            ========================================================= */}
         <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-[#E5E5E5] overflow-y-auto lg:overflow-hidden">
           {/* KOLOM KIRI: LIVE SANDBOX PREVIEW */}
@@ -234,11 +240,11 @@ export default function VaultDetailModal({ item, onClose, onEdit, onDelete }) {
             </div>
           </div>
 
-          {/* KOLOM KANAN: TAB KODE & SALIN KODE */}
+          {/* KOLOM KANAN: TAB KODE / KETERANGAN & SALIN */}
           <div className="p-5 sm:p-6 flex flex-col gap-4 min-h-0">
             <div className="flex flex-wrap items-center justify-between gap-2.5">
-              {/* Tab JSX / CSS / HTML (SpecularButton) */}
-              <div className="p-1 rounded-xl bg-[#F5F5F5] border border-[#E5E5E5] inline-flex items-center gap-1">
+              {/* Tab JSX / CSS / HTML / Keterangan (SpecularButton) */}
+              <div className="p-1 rounded-xl bg-[#F5F5F5] border border-[#E5E5E5] inline-flex flex-wrap items-center gap-1">
                 {CODE_TABS.map(tab => {
                   const isActive = activeTab === tab.id;
                   return (
@@ -266,7 +272,7 @@ export default function VaultDetailModal({ item, onClose, onEdit, onDelete }) {
                       className={`text-xs ${isActive ? 'font-extrabold' : 'font-semibold'}`}
                       style={{
                         height: '32px',
-                        padding: '0 12px',
+                        padding: '0 11px',
                         boxShadow: isActive ? undefined : 'none'
                       }}
                     >
@@ -276,7 +282,7 @@ export default function VaultDetailModal({ item, onClose, onEdit, onDelete }) {
                 })}
               </div>
 
-              {/* Tombol Salin Kode (SpecularButton) */}
+              {/* Tombol Salin (SpecularButton) */}
               <SpecularButton
                 size="sm"
                 radius={10}
@@ -298,15 +304,27 @@ export default function VaultDetailModal({ item, onClose, onEdit, onDelete }) {
                 style={{ height: '36px', padding: '0 14px' }}
               >
                 {copied ? <Check size={14} strokeWidth={2.5} /> : <Copy size={14} />}
-                <span>{copied ? 'Tersalin!' : 'Salin Kode'}</span>
+                <span>
+                  {copied
+                    ? 'Tersalin!'
+                    : isGuideTab
+                      ? 'Salin Teks'
+                      : 'Salin Kode'}
+                </span>
               </SpecularButton>
             </div>
 
-            {/* Area Tampilan Kode */}
+            {/* Area Tampilan Kode atau Panduan Keterangan */}
             <div className="flex-1 min-h-[280px] sm:min-h-[340px] rounded-2xl bg-[#FAFAFA] border border-[#E5E5E5] p-4 overflow-auto">
-              <pre className="text-xs sm:text-[13px] leading-relaxed font-mono text-[#1A1A1A] whitespace-pre">
-                <code>{activeCode}</code>
-              </pre>
+              {isGuideTab ? (
+                <div className="text-[13px] sm:text-sm leading-relaxed text-[#1A1A1A] whitespace-pre-wrap break-words">
+                  {activeContent}
+                </div>
+              ) : (
+                <pre className="text-xs sm:text-[13px] leading-relaxed font-mono text-[#1A1A1A] whitespace-pre">
+                  <code>{activeContent}</code>
+                </pre>
+              )}
             </div>
           </div>
         </div>

@@ -26,7 +26,7 @@ pub async fn list_animations(
 ) -> Result<Json<Vec<AnimationItem>>, ApiError> {
     let rows = sqlx::query_as::<_, AnimationRow>(
         r#"
-        SELECT id, title, category, is_new, dependencies, component_code, css_code, preview_html, created_at, updated_at
+        SELECT id, title, category, is_new, dependencies, description, component_code, css_code, preview_html, created_at, updated_at
         FROM animations
         ORDER BY created_at DESC
         "#,
@@ -59,18 +59,19 @@ pub async fn create_animation(
 
     let row = sqlx::query_as::<_, AnimationRow>(
         r#"
-        INSERT INTO animations (id, title, category, is_new, dependencies, component_code, css_code, preview_html)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        INSERT INTO animations (id, title, category, is_new, dependencies, description, component_code, css_code, preview_html)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
         ON CONFLICT (id) DO UPDATE SET
           title = EXCLUDED.title,
           category = EXCLUDED.category,
           is_new = EXCLUDED.is_new,
           dependencies = EXCLUDED.dependencies,
+          description = EXCLUDED.description,
           component_code = EXCLUDED.component_code,
           css_code = EXCLUDED.css_code,
           preview_html = EXCLUDED.preview_html,
           updated_at = NOW()
-        RETURNING id, title, category, is_new, dependencies, component_code, css_code, preview_html, created_at, updated_at
+        RETURNING id, title, category, is_new, dependencies, description, component_code, css_code, preview_html, created_at, updated_at
         "#,
     )
     .bind(&payload.id)
@@ -78,6 +79,7 @@ pub async fn create_animation(
     .bind(&clean_category)
     .bind(payload.is_new)
     .bind(payload.dependencies.trim())
+    .bind(payload.description.trim())
     .bind(&payload.component_code)
     .bind(&payload.css_code)
     .bind(&payload.preview_html)
@@ -115,12 +117,13 @@ pub async fn update_animation(
             category = $3,
             is_new = $4,
             dependencies = $5,
-            component_code = $6,
-            css_code = $7,
-            preview_html = $8,
+            description = $6,
+            component_code = $7,
+            css_code = $8,
+            preview_html = $9,
             updated_at = NOW()
         WHERE id = $1
-        RETURNING id, title, category, is_new, dependencies, component_code, css_code, preview_html, created_at, updated_at
+        RETURNING id, title, category, is_new, dependencies, description, component_code, css_code, preview_html, created_at, updated_at
         "#,
     )
     .bind(&id)
@@ -128,6 +131,7 @@ pub async fn update_animation(
     .bind(&clean_category)
     .bind(payload.is_new)
     .bind(payload.dependencies.trim())
+    .bind(payload.description.trim())
     .bind(&payload.component_code)
     .bind(&payload.css_code)
     .bind(&payload.preview_html)
@@ -178,13 +182,14 @@ pub async fn import_animations(
 
         sqlx::query(
             r#"
-            INSERT INTO animations (id, title, category, is_new, dependencies, component_code, css_code, preview_html)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            INSERT INTO animations (id, title, category, is_new, dependencies, description, component_code, css_code, preview_html)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
             ON CONFLICT (id) DO UPDATE SET
               title = EXCLUDED.title,
               category = EXCLUDED.category,
               is_new = EXCLUDED.is_new,
               dependencies = EXCLUDED.dependencies,
+              description = EXCLUDED.description,
               component_code = EXCLUDED.component_code,
               css_code = EXCLUDED.css_code,
               preview_html = EXCLUDED.preview_html,
@@ -196,6 +201,7 @@ pub async fn import_animations(
         .bind(clean_category)
         .bind(item.is_new)
         .bind(item.dependencies.trim())
+        .bind(item.description.trim())
         .bind(&item.component_code)
         .bind(&item.css_code)
         .bind(&item.preview_html)
@@ -208,7 +214,7 @@ pub async fn import_animations(
 
     let rows = sqlx::query_as::<_, AnimationRow>(
         r#"
-        SELECT id, title, category, is_new, dependencies, component_code, css_code, preview_html, created_at, updated_at
+        SELECT id, title, category, is_new, dependencies, description, component_code, css_code, preview_html, created_at, updated_at
         FROM animations
         ORDER BY created_at DESC
         "#,

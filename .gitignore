@@ -1,0 +1,24 @@
+cat << 'EOF' > .gitignore
+# Variabel rahasia
+.env
+.env.*
+server/.env
+server/.env.*
+
+# Frontend (Node & Vite)
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Backend (Rust & Cargo)
+server/target/
+**/*.rs.bk
+
+# Editor & Sistem Operasi
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+EOF

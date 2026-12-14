@@ -14,6 +14,30 @@
   --rh-orange: #FF8C00;
 }
 
+@layer base {
+  html,
+  body,
+  #root {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  /* Tetap izinkan seleksi teks di kolom form & blok kode */
+  input,
+  textarea,
+  [contenteditable="true"],
+  pre,
+  code {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  img {
+    -webkit-user-drag: none;
+  }
+}
+
 html,
 body,
 #root,

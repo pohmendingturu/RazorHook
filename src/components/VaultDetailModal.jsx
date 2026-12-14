@@ -3,6 +3,8 @@ import {
   Box,
   Check,
   Copy,
+  Download,
+  Package,
   Pencil,
   RotateCcw,
   Trash2,
@@ -11,6 +13,11 @@ import {
 import SpecularButton from './SpecularButton';
 import HoldButton from './HoldButton';
 import { buildSandboxDoc } from '../data/initialAnimations';
+import {
+  downloadComponentZip,
+  downloadSingleTabFile,
+  getTabDownloadMeta
+} from '../lib/downloadAnimation';
 
 const PREVIEW_THEMES = [
   { id: 'soft', color: '#F5F5F5', label: 'Abu Lembut' },
@@ -30,12 +37,16 @@ export default function VaultDetailModal({ item, onClose, onEdit, onDelete }) {
   const [previewBg, setPreviewBg] = useState('#F5F5F5');
   const [replayKey, setReplayKey] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [downloadedType, setDownloadedType] = useState(null);
+  const [isZipping, setIsZipping] = useState(false);
 
   useEffect(() => {
     setActiveTab('jsx');
     setPreviewBg('#F5F5F5');
     setReplayKey(0);
     setCopied(false);
+    setDownloadedType(null);
+    setIsZipping(false);
   }, [item?.id]);
 
   useEffect(() => {
@@ -51,6 +62,7 @@ export default function VaultDetailModal({ item, onClose, onEdit, onDelete }) {
   if (!item) return null;
 
   const isGuideTab = activeTab === 'guide';
+  const singleDownloadMeta = getTabDownloadMeta(item, activeTab);
 
   const activeContent =
     activeTab === 'jsx'
@@ -69,6 +81,24 @@ export default function VaultDetailModal({ item, onClose, onEdit, onDelete }) {
       setTimeout(() => setCopied(false), 1600);
     } catch {
       // Abaikan jika gagal menyalin
+    }
+  };
+
+  const handleDownloadSingle = () => {
+    downloadSingleTabFile(item, activeTab, previewBg);
+    setDownloadedType('single');
+    setTimeout(() => setDownloadedType(prev => (prev === 'single' ? null : prev)), 1600);
+  };
+
+  const handleDownloadZip = async () => {
+    if (isZipping) return;
+    setIsZipping(true);
+    try {
+      await downloadComponentZip(item, previewBg);
+      setDownloadedType('zip');
+      setTimeout(() => setDownloadedType(prev => (prev === 'zip' ? null : prev)), 1800);
+    } finally {
+      setIsZipping(false);
     }
   };
 
@@ -240,10 +270,10 @@ export default function VaultDetailModal({ item, onClose, onEdit, onDelete }) {
             </div>
           </div>
 
-          {/* KOLOM KANAN: TAB KODE / KETERANGAN & SALIN */}
-          <div className="p-5 sm:p-6 flex flex-col gap-4 min-h-0">
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
-              {/* Tab JSX / CSS / HTML / Keterangan (SpecularButton) */}
+          {/* KOLOM KANAN: TAB KODE / KETERANGAN, UNDUH & SALIN */}
+          <div className="p-5 sm:p-6 flex flex-col gap-3.5 min-h-0">
+            {/* Baris Tab JSX / CSS / HTML / Keterangan */}
+            <div className="flex items-center justify-between gap-2">
               <div className="p-1 rounded-xl bg-[#F5F5F5] border border-[#E5E5E5] inline-flex flex-wrap items-center gap-1">
                 {CODE_TABS.map(tab => {
                   const isActive = activeTab === tab.id;
@@ -268,6 +298,7 @@ export default function VaultDetailModal({ item, onClose, onEdit, onDelete }) {
                       onClick={() => {
                         setActiveTab(tab.id);
                         setCopied(false);
+                        setDownloadedType(null);
                       }}
                       className={`text-xs ${isActive ? 'font-extrabold' : 'font-semibold'}`}
                       style={{
@@ -280,6 +311,81 @@ export default function VaultDetailModal({ item, onClose, onEdit, onDelete }) {
                     </SpecularButton>
                   );
                 })}
+              </div>
+            </div>
+
+            {/* Baris Tombol Aksi: Unduh Satuan, Unduh ZIP & Salin */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Tombol Unduh File Satuan sesuai Tab Aktif */}
+                <SpecularButton
+                  size="sm"
+                  radius={10}
+                  tint="#FFFFFF"
+                  tintOpacity={0.98}
+                  textColor="#1A1A1A"
+                  lineColor="#FF8C00"
+                  baseColor="#D3D3D3"
+                  intensity={1.1}
+                  idleIntensity={0.35}
+                  shineSize={10}
+                  shineFade={34}
+                  thickness={1.2}
+                  glow={0.75}
+                  followMouse
+                  proximity={180}
+                  onClick={handleDownloadSingle}
+                  title={`Unduh ${singleDownloadMeta.filename}`}
+                  className="text-xs font-bold"
+                  style={{ height: '34px', padding: '0 12px' }}
+                >
+                  {downloadedType === 'single' ? (
+                    <Check size={14} strokeWidth={2.5} className="text-[#FF8C00]" />
+                  ) : (
+                    <Download size={14} />
+                  )}
+                  <span>
+                    {downloadedType === 'single'
+                      ? 'Terunduh!'
+                      : `Unduh ${singleDownloadMeta.ext}`}
+                  </span>
+                </SpecularButton>
+
+                {/* Tombol Unduh Paket ZIP Lengkap */}
+                <SpecularButton
+                  size="sm"
+                  radius={10}
+                  tint="#FFFFF0"
+                  tintOpacity={1}
+                  textColor="#1A1A1A"
+                  lineColor="#FF8C00"
+                  baseColor="#FF8C00"
+                  intensity={1.15}
+                  idleIntensity={0.45}
+                  shineSize={11}
+                  shineFade={34}
+                  thickness={1.3}
+                  glow={0.85}
+                  followMouse
+                  proximity={180}
+                  onClick={handleDownloadZip}
+                  title="Unduh paket lengkap (.jsx, .css, preview.html, README.md)"
+                  className="text-xs font-extrabold"
+                  style={{ height: '34px', padding: '0 12px' }}
+                >
+                  {downloadedType === 'zip' ? (
+                    <Check size={14} strokeWidth={2.5} className="text-[#FF8C00]" />
+                  ) : (
+                    <Package size={14} className="text-[#FF8C00]" />
+                  )}
+                  <span>
+                    {isZipping
+                      ? 'Mengemas...'
+                      : downloadedType === 'zip'
+                        ? 'ZIP Terunduh!'
+                        : 'Paket .zip'}
+                  </span>
+                </SpecularButton>
               </div>
 
               {/* Tombol Salin (SpecularButton) */}
@@ -301,7 +407,7 @@ export default function VaultDetailModal({ item, onClose, onEdit, onDelete }) {
                 proximity={200}
                 onClick={handleCopyCode}
                 className="text-xs font-extrabold"
-                style={{ height: '36px', padding: '0 14px' }}
+                style={{ height: '34px', padding: '0 14px' }}
               >
                 {copied ? <Check size={14} strokeWidth={2.5} /> : <Copy size={14} />}
                 <span>
@@ -315,7 +421,7 @@ export default function VaultDetailModal({ item, onClose, onEdit, onDelete }) {
             </div>
 
             {/* Area Tampilan Kode atau Panduan Keterangan */}
-            <div className="flex-1 min-h-[280px] sm:min-h-[340px] rounded-2xl bg-[#FAFAFA] border border-[#E5E5E5] p-4 overflow-auto">
+            <div className="flex-1 min-h-[260px] sm:min-h-[320px] rounded-2xl bg-[#FAFAFA] border border-[#E5E5E5] p-4 overflow-auto">
               {isGuideTab ? (
                 <div className="text-[13px] sm:text-sm leading-relaxed text-[#1A1A1A] whitespace-pre-wrap break-words">
                   {activeContent}

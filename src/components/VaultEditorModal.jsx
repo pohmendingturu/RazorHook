@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Check, Save, X } from 'lucide-react';
+import { Check, Save, Sparkles, X } from 'lucide-react';
 import { gsap } from 'gsap';
 import TextType from './TextType';
 import SpecularButton from './SpecularButton';
 import HoldButton from './HoldButton';
+import { parseReactBitsPrompt } from '../lib/componentPrompt';
 
 const CATEGORY_PRESETS = [
   'Buttons',
@@ -93,7 +94,6 @@ function AnimatedTextInput({
       viewport.scrollLeft = Math.max(0, targetX - 8);
     }
 
-    // Langsung posisikan kursor saat baru fokus agar tidak meluncur dari indeks 0
     if (!cursorMountedRef.current) {
       gsap.set(cursor, { x: targetX });
       cursorMountedRef.current = true;
@@ -126,7 +126,6 @@ function AnimatedTextInput({
           : 'border-[#D3D3D3] hover:border-[#A9A9A9]'
       }`}
     >
-      {/* Layer Visual Animasi TextType */}
       <div
         ref={viewportRef}
         aria-hidden="true"
@@ -189,7 +188,6 @@ function AnimatedTextInput({
         )}
       </div>
 
-      {/* Input Native Transparan */}
       <input
         ref={inputRef}
         id={id}
@@ -284,6 +282,8 @@ export default function VaultEditorModal({ initialItem, onClose, onSave }) {
   const [category, setCategory] = useState(initialItem?.category || 'Buttons');
   const [dependencies, setDependencies] = useState(initialItem?.dependencies || '');
   const [description, setDescription] = useState(initialItem?.description || '');
+  const [usageCode, setUsageCode] = useState(initialItem?.usageCode || '');
+  const [propsTable, setPropsTable] = useState(initialItem?.propsTable || '');
   const [previewHtml, setPreviewHtml] = useState(initialItem?.previewHtml || '');
   const [cssCode, setCssCode] = useState(initialItem?.cssCode || '');
   const [componentCode, setComponentCode] = useState(initialItem?.componentCode || '');
@@ -291,15 +291,25 @@ export default function VaultEditorModal({ initialItem, onClose, onSave }) {
     initialItem ? Boolean(initialItem.isNew) : true
   );
 
+  // Panel Impor Otomatis dari Prompt React Bits
+  const [showPromptImporter, setShowPromptImporter] = useState(false);
+  const [rawPromptInput, setRawPromptInput] = useState('');
+  const [importStatus, setImportStatus] = useState('');
+
   useEffect(() => {
     setTitle(initialItem?.title || '');
     setCategory(initialItem?.category || 'Buttons');
     setDependencies(initialItem?.dependencies || '');
     setDescription(initialItem?.description || '');
+    setUsageCode(initialItem?.usageCode || '');
+    setPropsTable(initialItem?.propsTable || '');
     setPreviewHtml(initialItem?.previewHtml || '');
     setCssCode(initialItem?.cssCode || '');
     setComponentCode(initialItem?.componentCode || '');
     setIsNew(initialItem ? Boolean(initialItem.isNew) : true);
+    setShowPromptImporter(false);
+    setRawPromptInput('');
+    setImportStatus('');
   }, [initialItem]);
 
   useEffect(() => {
@@ -312,6 +322,43 @@ export default function VaultEditorModal({ initialItem, onClose, onSave }) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
 
+  const handleParsePrompt = () => {
+    const parsed = parseReactBitsPrompt(rawPromptInput);
+    if (!parsed) {
+      setImportStatus('Format prompt tidak dikenali. Tempel teks prompt React Bits lengkap.');
+      return;
+    }
+
+    let filledCount = 0;
+    if (parsed.title) {
+      setTitle(parsed.title);
+      filledCount += 1;
+    }
+    if (parsed.dependencies !== undefined) {
+      setDependencies(parsed.dependencies);
+      filledCount += 1;
+    }
+    if (parsed.usageCode) {
+      setUsageCode(parsed.usageCode);
+      filledCount += 1;
+    }
+    if (parsed.propsTable) {
+      setPropsTable(parsed.propsTable);
+      filledCount += 1;
+    }
+    if (parsed.componentCode) {
+      setComponentCode(parsed.componentCode);
+      filledCount += 1;
+    }
+    if (parsed.cssCode) {
+      setCssCode(parsed.cssCode);
+      filledCount += 1;
+    }
+
+    setImportStatus(`${filledCount} bagian berhasil diekstrak ke form!`);
+    setRawPromptInput('');
+  };
+
   const commitSave = () => {
     const cleanTitle = title.trim();
     if (!cleanTitle) return;
@@ -322,6 +369,8 @@ export default function VaultEditorModal({ initialItem, onClose, onSave }) {
       category: category.trim() || 'Components',
       dependencies: dependencies.trim(),
       description: description.trim(),
+      usageCode: usageCode.trim(),
+      propsTable: propsTable.trim(),
       previewHtml: previewHtml.trim(),
       cssCode: cssCode.trim(),
       componentCode: componentCode.trim(),
@@ -341,10 +390,10 @@ export default function VaultEditorModal({ initialItem, onClose, onSave }) {
         aria-modal="true"
         aria-label={isEditing ? 'Edit Aset Berangkas' : 'Tambah ke Berangkas'}
         onClick={e => e.stopPropagation()}
-        className="w-full max-w-[820px] max-h-[92vh] rounded-3xl bg-[#FFFFFF] border border-[#D3D3D3] shadow-[0_28px_70px_-15px_rgba(26,26,26,0.28)] flex flex-col overflow-hidden"
+        className="w-full max-w-[860px] max-h-[92vh] rounded-3xl bg-[#FFFFFF] border border-[#D3D3D3] shadow-[0_28px_70px_-15px_rgba(26,26,26,0.28)] flex flex-col overflow-hidden"
       >
         {/* Header Modal */}
-        <div className="px-6 sm:px-7 pt-5 pb-4 border-b border-[#E5E5E5] flex items-start justify-between gap-4">
+        <div className="px-6 sm:px-7 pt-5 pb-4 border-b border-[#E5E5E5] flex flex-wrap items-start justify-between gap-3">
           <div>
             <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#FF8C00]">
               {isEditing ? 'EDIT ASET' : 'ASET BARU'}
@@ -354,14 +403,44 @@ export default function VaultEditorModal({ initialItem, onClose, onSave }) {
             </h2>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Tutup popup"
-            className="w-9 h-9 rounded-xl bg-[#F5F5F5] hover:bg-[#1A1A1A] text-[#1A1A1A] hover:text-[#FFFFFF] border border-[#D3D3D3] flex items-center justify-center transition-colors cursor-pointer shrink-0"
-          >
-            <X size={16} />
-          </button>
+          <div className="flex items-center gap-2.5">
+            <SpecularButton
+              type="button"
+              size="sm"
+              radius={10}
+              tint={showPromptImporter ? '#FF8C00' : '#FFFFF0'}
+              tintOpacity={1}
+              textColor="#1A1A1A"
+              lineColor="#FF8C00"
+              baseColor="#FF8C00"
+              intensity={1.15}
+              idleIntensity={0.45}
+              shineSize={11}
+              shineFade={34}
+              thickness={1.25}
+              glow={0.8}
+              followMouse
+              proximity={180}
+              onClick={() => {
+                setShowPromptImporter(prev => !prev);
+                setImportStatus('');
+              }}
+              className="text-xs font-extrabold"
+              style={{ height: '36px', padding: '0 13px' }}
+            >
+              <Sparkles size={13} className="text-[#1A1A1A]" />
+              <span>Impor dari Prompt React Bits</span>
+            </SpecularButton>
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Tutup popup"
+              className="w-9 h-9 rounded-xl bg-[#F5F5F5] hover:bg-[#1A1A1A] text-[#1A1A1A] hover:text-[#FFFFFF] border border-[#D3D3D3] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            >
+              <X size={16} />
+            </button>
+          </div>
         </div>
 
         {/* Form Body */}
@@ -370,6 +449,49 @@ export default function VaultEditorModal({ initialItem, onClose, onSave }) {
           className="flex-1 min-h-0 flex flex-col"
         >
           <div className="flex-1 overflow-y-auto px-6 sm:px-7 py-5 space-y-5">
+            {/* Kotak Impor Otomatis Prompt React Bits */}
+            {showPromptImporter && (
+              <div className="p-4 rounded-2xl bg-[#FFFFF0] border border-[#FF8C00]/70 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-extrabold text-[#1A1A1A]">
+                    Tempel seluruh teks &ldquo;Copy Prompt&rdquo; dari React Bits di bawah ini:
+                  </p>
+                  {importStatus && (
+                    <span className="text-[11px] font-extrabold text-[#FF8C00]">
+                      {importStatus}
+                    </span>
+                  )}
+                </div>
+
+                <textarea
+                  rows={5}
+                  value={rawPromptInput}
+                  onChange={e => setRawPromptInput(e.target.value)}
+                  placeholder="## Integrate the <AccordionGallery /> component from React Bits..."
+                  spellCheck={false}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#FFFFFF] border border-[#D3D3D3] focus:border-[#FF8C00] text-xs font-mono text-[#1A1A1A] outline-none resize-y"
+                />
+
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowPromptImporter(false)}
+                    className="h-8 px-3 rounded-lg bg-[#FFFFFF] border border-[#D3D3D3] text-xs font-bold text-[#1A1A1A] cursor-pointer"
+                  >
+                    Tutup
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleParsePrompt}
+                    disabled={!rawPromptInput.trim()}
+                    className="h-8 px-3.5 rounded-lg bg-[#FF8C00] hover:bg-[#e67e00] disabled:opacity-40 text-xs font-extrabold text-[#1A1A1A] cursor-pointer"
+                  >
+                    Ekstrak & Isi Otomatis
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* Baris 1: Judul Animasi & Kategori */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
               <div className="space-y-2">
@@ -386,8 +508,8 @@ export default function VaultEditorModal({ initialItem, onClose, onSave }) {
                   value={title}
                   onChange={setTitle}
                   placeholders={[
-                    'Contoh: Heatwave Pulse',
-                    'Contoh: Orbit Spiral Rings',
+                    'Contoh: Accordion Gallery',
+                    'Contoh: Blur Text',
                     'Contoh: Specular Glass Button'
                   ]}
                 />
@@ -475,14 +597,55 @@ export default function VaultEditorModal({ initialItem, onClose, onSave }) {
                 value={dependencies}
                 onChange={setDependencies}
                 placeholders={[
-                  'Contoh: motion lucide-react gsap',
                   'Contoh: gsap',
+                  'Contoh: motion lucide-react',
                   'Kosongkan jika Pure CSS / React'
                 ]}
               />
             </div>
 
-            {/* Baris 3: Keterangan & Panduan Kustomisasi Lengkap */}
+            {/* Baris 3: Configured Code (Usage Example) & Tabel Props */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <label
+                  htmlFor="vault-usage-input"
+                  className="block text-xs font-extrabold text-[#1A1A1A]"
+                >
+                  Configured Code / Usage Example (Untuk Copy Prompt & Configured Code)
+                </label>
+
+                <AnimatedCodeTextarea
+                  id="vault-usage-input"
+                  rows={5}
+                  value={usageCode}
+                  onChange={setUsageCode}
+                  placeholders={[
+                    "import AccordionGallery from './AccordionGallery'\n\n<AccordionGallery items={items} defaultIndex={2} />"
+                  ]}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <label
+                  htmlFor="vault-props-input"
+                  className="block text-xs font-extrabold text-[#1A1A1A]"
+                >
+                  Tabel Props Markdown (Untuk Copy Prompt)
+                </label>
+
+                <AnimatedCodeTextarea
+                  id="vault-props-input"
+                  rows={5}
+                  value={propsTable}
+                  onChange={setPropsTable}
+                  placeholders={[
+                    '| Prop | Type | Default | Description |\n|------|------|---------|-------------|\n| trigger | "hover" | "hover" | ... |'
+                  ]}
+                />
+              </div>
+            </div>
+
+            {/* Baris 4: Keterangan & Panduan Kustomisasi Lengkap */}
             <div className="space-y-2">
               <label
                 htmlFor="vault-description-input"
@@ -493,18 +656,17 @@ export default function VaultEditorModal({ initialItem, onClose, onSave }) {
 
               <AnimatedCodeTextarea
                 id="vault-description-input"
-                rows={5}
+                rows={4}
                 isProse
                 value={description}
                 onChange={setDescription}
                 placeholders={[
-                  'Tulis cara lengkap mengubah ukuran, warna, durasi/kecepatan, dan daftar props komponen...',
-                  'Contoh: 1. Ukuran: ubah fontSize atau className="text-4xl". 2. Warna: atur prop scrambleColor="#FF8C00"...'
+                  'Tulis cara lengkap mengubah ukuran, warna, durasi/kecepatan, dan daftar props komponen...'
                 ]}
               />
             </div>
 
-            {/* Baris 4: Markup Pratinjau HTML & Kode CSS */}
+            {/* Baris 5: Markup Pratinjau HTML & Kode CSS */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <label
@@ -547,7 +709,7 @@ export default function VaultEditorModal({ initialItem, onClose, onSave }) {
               </div>
             </div>
 
-            {/* Baris 5: Kode Komponen Utama (JSX / TSX) */}
+            {/* Baris 6: Kode Komponen Utama (JSX / TSX) */}
             <div className="space-y-2">
               <label
                 htmlFor="vault-jsx-input"
@@ -558,7 +720,7 @@ export default function VaultEditorModal({ initialItem, onClose, onSave }) {
 
               <AnimatedCodeTextarea
                 id="vault-jsx-input"
-                rows={4}
+                rows={5}
                 value={componentCode}
                 onChange={setComponentCode}
                 placeholders={[

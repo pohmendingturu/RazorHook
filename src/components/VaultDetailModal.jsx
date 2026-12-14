@@ -1,12 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Box,
   Check,
+  ChevronDown,
+  Code2,
   Copy,
   Download,
+  FileCode2,
+  FileText,
   Package,
   Pencil,
   RotateCcw,
+  Sparkles,
   Trash2,
   X
 } from 'lucide-react';
@@ -18,6 +23,11 @@ import {
   downloadSingleTabFile,
   getTabDownloadMeta
 } from '../lib/downloadAnimation';
+import {
+  buildCombinedComponentSource,
+  buildConfiguredCode,
+  buildReactBitsPrompt
+} from '../lib/componentPrompt';
 
 const PREVIEW_THEMES = [
   { id: 'soft', color: '#F5F5F5', label: 'Abu Lembut' },
@@ -36,15 +46,19 @@ export default function VaultDetailModal({ item, onClose, onEdit, onDelete }) {
   const [activeTab, setActiveTab] = useState('jsx');
   const [previewBg, setPreviewBg] = useState('#F5F5F5');
   const [replayKey, setReplayKey] = useState(0);
-  const [copied, setCopied] = useState(false);
+  const [copiedMode, setCopiedMode] = useState(null);
+  const [isCopyMenuOpen, setIsCopyMenuOpen] = useState(false);
   const [downloadedType, setDownloadedType] = useState(null);
   const [isZipping, setIsZipping] = useState(false);
+
+  const copyMenuRef = useRef(null);
 
   useEffect(() => {
     setActiveTab('jsx');
     setPreviewBg('#F5F5F5');
     setReplayKey(0);
-    setCopied(false);
+    setCopiedMode(null);
+    setIsCopyMenuOpen(false);
     setDownloadedType(null);
     setIsZipping(false);
   }, [item?.id]);
@@ -52,16 +66,33 @@ export default function VaultDetailModal({ item, onClose, onEdit, onDelete }) {
   useEffect(() => {
     const handleKeyDown = e => {
       if (e.key === 'Escape') {
+        if (isCopyMenuOpen) {
+          setIsCopyMenuOpen(false);
+          return;
+        }
         onClose?.();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  }, [onClose, isCopyMenuOpen]);
+
+  useEffect(() => {
+    if (!isCopyMenuOpen) return undefined;
+    const handlePointerDown = e => {
+      if (copyMenuRef.current && !copyMenuRef.current.contains(e.target)) {
+        setIsCopyMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    return () => document.removeEventListener('mousedown', handlePointerDown);
+  }, [isCopyMenuOpen]);
 
   if (!item) return null;
 
   const isGuideTab = activeTab === 'guide';
+  const currentTabObj =
+    CODE_TABS.find(t => t.id === activeTab) || CODE_TABS[0];
   const singleDownloadMeta = getTabDownloadMeta(item, activeTab);
 
   const activeContent =
@@ -74,11 +105,45 @@ export default function VaultDetailModal({ item, onClose, onEdit, onDelete }) {
           : item.description?.trim() ||
             'Belum ada keterangan cara kustomisasi untuk komponen ini. Klik tombol Edit untuk menambahkan panduan ukuran, warna, dan konfigurasi.';
 
-  const handleCopyCode = async () => {
+  const copyOptions = [
+    {
+      id: 'prompt',
+      label: 'Copy Prompt',
+      desc: 'Prompt lengkap React Bits (AI-ready)',
+      icon: Sparkles,
+      getText: () => buildReactBitsPrompt(item)
+    },
+    {
+      id: 'configured',
+      label: 'Copy Configured Code',
+      desc: 'Contoh penggunaan & props komponen',
+      icon: Code2,
+      getText: () => buildConfiguredCode(item)
+    },
+    {
+      id: 'source',
+      label: 'Copy Component Source',
+      desc: 'Gabungan kode JSX + CSS lengkap',
+      icon: FileCode2,
+      getText: () => buildCombinedComponentSource(item)
+    },
+    {
+      id: 'tab',
+      label: isGuideTab ? 'Salin Teks Keterangan' : `Salin Tab ${currentTabObj.label}`,
+      desc: 'Salin isi tab yang sedang dibuka saja',
+      icon: FileText,
+      getText: () => activeContent
+    }
+  ];
+
+  const handleSelectCopyOption = async option => {
     try {
-      await navigator.clipboard.writeText(activeContent);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1600);
+      await navigator.clipboard.writeText(option.getText());
+      setCopiedMode(option.id);
+      setIsCopyMenuOpen(false);
+      setTimeout(() => {
+        setCopiedMode(prev => (prev === option.id ? null : prev));
+      }, 1800);
     } catch {
       // Abaikan jika gagal menyalin
     }
@@ -87,7 +152,10 @@ export default function VaultDetailModal({ item, onClose, onEdit, onDelete }) {
   const handleDownloadSingle = () => {
     downloadSingleTabFile(item, activeTab, previewBg);
     setDownloadedType('single');
-    setTimeout(() => setDownloadedType(prev => (prev === 'single' ? null : prev)), 1600);
+    setTimeout(
+      () => setDownloadedType(prev => (prev === 'single' ? null : prev)),
+      1600
+    );
   };
 
   const handleDownloadZip = async () => {
@@ -96,7 +164,10 @@ export default function VaultDetailModal({ item, onClose, onEdit, onDelete }) {
     try {
       await downloadComponentZip(item, previewBg);
       setDownloadedType('zip');
-      setTimeout(() => setDownloadedType(prev => (prev === 'zip' ? null : prev)), 1800);
+      setTimeout(
+        () => setDownloadedType(prev => (prev === 'zip' ? null : prev)),
+        1800
+      );
     } finally {
       setIsZipping(false);
     }
@@ -127,7 +198,6 @@ export default function VaultDetailModal({ item, onClose, onEdit, onDelete }) {
             </h2>
           </div>
 
-          {/* Aksi Kanan: Hold Edit, Hold Hapus, dan Tombol Tutup */}
           <div className="flex items-center gap-2.5">
             <HoldButton
               size="sm"
@@ -196,7 +266,6 @@ export default function VaultDetailModal({ item, onClose, onEdit, onDelete }) {
               </span>
 
               <div className="flex items-center gap-2.5">
-                {/* Pilihan Tema Latar Sandbox */}
                 <div className="flex items-center gap-1.5">
                   {PREVIEW_THEMES.map(theme => {
                     const isSelected = previewBg === theme.color;
@@ -218,7 +287,6 @@ export default function VaultDetailModal({ item, onClose, onEdit, onDelete }) {
                   })}
                 </div>
 
-                {/* Tombol Replay (SpecularButton) */}
                 <SpecularButton
                   size="sm"
                   radius={10}
@@ -245,7 +313,6 @@ export default function VaultDetailModal({ item, onClose, onEdit, onDelete }) {
               </div>
             </div>
 
-            {/* Area Iframe Sandbox */}
             <div
               style={{ backgroundColor: previewBg }}
               className="flex-1 min-h-[280px] sm:min-h-[320px] rounded-2xl border border-[#D3D3D3]/80 overflow-hidden transition-colors"
@@ -259,7 +326,6 @@ export default function VaultDetailModal({ item, onClose, onEdit, onDelete }) {
               />
             </div>
 
-            {/* Info Dependensi */}
             <div className="px-4 py-3 rounded-xl bg-[#FAFAFA] border border-[#E5E5E5] flex items-center gap-2.5 text-xs font-bold text-[#1A1A1A]">
               <Box size={15} className="text-[#FF8C00] shrink-0" />
               <span className="truncate">
@@ -270,7 +336,7 @@ export default function VaultDetailModal({ item, onClose, onEdit, onDelete }) {
             </div>
           </div>
 
-          {/* KOLOM KANAN: TAB KODE / KETERANGAN, UNDUH & SALIN */}
+          {/* KOLOM KANAN: TAB KODE / KETERANGAN, UNDUH & MENU SALIN */}
           <div className="p-5 sm:p-6 flex flex-col gap-3.5 min-h-0">
             {/* Baris Tab JSX / CSS / HTML / Keterangan */}
             <div className="flex items-center justify-between gap-2">
@@ -297,7 +363,7 @@ export default function VaultDetailModal({ item, onClose, onEdit, onDelete }) {
                       proximity={160}
                       onClick={() => {
                         setActiveTab(tab.id);
-                        setCopied(false);
+                        setCopiedMode(null);
                         setDownloadedType(null);
                       }}
                       className={`text-xs ${isActive ? 'font-extrabold' : 'font-semibold'}`}
@@ -314,10 +380,9 @@ export default function VaultDetailModal({ item, onClose, onEdit, onDelete }) {
               </div>
             </div>
 
-            {/* Baris Tombol Aksi: Unduh Satuan, Unduh ZIP & Salin */}
+            {/* Baris Tombol Aksi: Unduh Satuan, Unduh ZIP & Dropdown Salin */}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
-                {/* Tombol Unduh File Satuan sesuai Tab Aktif */}
                 <SpecularButton
                   size="sm"
                   radius={10}
@@ -351,7 +416,6 @@ export default function VaultDetailModal({ item, onClose, onEdit, onDelete }) {
                   </span>
                 </SpecularButton>
 
-                {/* Tombol Unduh Paket ZIP Lengkap */}
                 <SpecularButton
                   size="sm"
                   radius={10}
@@ -388,36 +452,85 @@ export default function VaultDetailModal({ item, onClose, onEdit, onDelete }) {
                 </SpecularButton>
               </div>
 
-              {/* Tombol Salin (SpecularButton) */}
-              <SpecularButton
-                size="sm"
-                radius={10}
-                tint="#FF8C00"
-                tintOpacity={1}
-                textColor="#1A1A1A"
-                lineColor="#FFF7ED"
-                baseColor="#D97706"
-                intensity={1.15}
-                idleIntensity={0.4}
-                shineSize={12}
-                shineFade={34}
-                thickness={1.4}
-                glow={0.95}
-                followMouse
-                proximity={200}
-                onClick={handleCopyCode}
-                className="text-xs font-extrabold"
-                style={{ height: '34px', padding: '0 14px' }}
-              >
-                {copied ? <Check size={14} strokeWidth={2.5} /> : <Copy size={14} />}
-                <span>
-                  {copied
-                    ? 'Tersalin!'
-                    : isGuideTab
-                      ? 'Salin Teks'
-                      : 'Salin Kode'}
-                </span>
-              </SpecularButton>
+              {/* Dropdown Menu Salin (Copy Prompt, Configured Code, Component Source, Tab Aktif) */}
+              <div ref={copyMenuRef} className="relative z-30">
+                <SpecularButton
+                  size="sm"
+                  radius={10}
+                  tint="#FF8C00"
+                  tintOpacity={1}
+                  textColor="#1A1A1A"
+                  lineColor="#FFF7ED"
+                  baseColor="#D97706"
+                  intensity={1.15}
+                  idleIntensity={0.4}
+                  shineSize={12}
+                  shineFade={34}
+                  thickness={1.4}
+                  glow={0.95}
+                  followMouse
+                  proximity={200}
+                  aria-haspopup="menu"
+                  aria-expanded={isCopyMenuOpen}
+                  onClick={() => setIsCopyMenuOpen(prev => !prev)}
+                  className="text-xs font-extrabold"
+                  style={{ height: '34px', padding: '0 13px' }}
+                >
+                  {copiedMode ? (
+                    <Check size={14} strokeWidth={2.5} />
+                  ) : (
+                    <Copy size={14} />
+                  )}
+                  <span>{copiedMode ? 'Tersalin!' : 'Salin'}</span>
+                  <ChevronDown
+                    size={14}
+                    className={`transition-transform duration-150 ${
+                      isCopyMenuOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </SpecularButton>
+
+                {isCopyMenuOpen && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 mt-2 w-64 sm:w-72 rounded-2xl bg-[#FFFFFF] border border-[#D3D3D3] shadow-[0_18px_40px_-10px_rgba(26,26,26,0.22)] p-1.5 space-y-1"
+                  >
+                    {copyOptions.map(opt => {
+                      const IconComp = opt.icon;
+                      const isJustCopied = copiedMode === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          role="menuitem"
+                          onClick={() => handleSelectCopyOption(opt)}
+                          className="w-full px-3 py-2.5 rounded-xl text-left hover:bg-[#FFFFF0] border border-transparent hover:border-[#FF8C00]/50 transition-colors flex items-start gap-2.5 cursor-pointer"
+                        >
+                          <div className="mt-0.5 w-7 h-7 rounded-lg bg-[#F5F5F5] border border-[#E5E5E5] flex items-center justify-center shrink-0">
+                            {isJustCopied ? (
+                              <Check
+                                size={14}
+                                strokeWidth={2.5}
+                                className="text-[#FF8C00]"
+                              />
+                            ) : (
+                              <IconComp size={14} className="text-[#FF8C00]" />
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-extrabold text-[#1A1A1A] truncate">
+                              {opt.label}
+                            </p>
+                            <p className="text-[11px] text-[#82858B] leading-snug">
+                              {opt.desc}
+                            </p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Area Tampilan Kode atau Panduan Keterangan */}

@@ -77,6 +77,10 @@ pub struct AnimationItem {
     #[serde(default)]
     pub description: String,
     #[serde(default)]
+    pub usage_code: String,
+    #[serde(default)]
+    pub props_table: String,
+    #[serde(default)]
     pub component_code: String,
     #[serde(default)]
     pub css_code: String,
@@ -96,6 +100,8 @@ pub struct AnimationRow {
     pub is_new: bool,
     pub dependencies: String,
     pub description: String,
+    pub usage_code: String,
+    pub props_table: String,
     pub component_code: String,
     pub css_code: String,
     pub preview_html: String,
@@ -114,6 +120,8 @@ impl From<AnimationRow> for AnimationItem {
             is_new: row.is_new,
             dependencies: row.dependencies,
             description: row.description,
+            usage_code: row.usage_code,
+            props_table: row.props_table,
             component_code: row.component_code,
             css_code: row.css_code,
             preview_html: row.preview_html,

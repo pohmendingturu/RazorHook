@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import './Dither.css';
 
 const MODES = { bayer: 0, bayer4: 1, bayer2: 2, halftone: 3, lines: 4, crosshatch: 5, noise: 6, none: 7 };
@@ -243,6 +243,16 @@ void main() {
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
+const toCssColor = value => {
+  if (Array.isArray(value)) {
+    const [r = 0, g = 0, b = 0] = value;
+    return `rgb(${Math.round(clamp(Number(r) || 0, 0, 1) * 255)}, ${Math.round(
+      clamp(Number(g) || 0, 0, 1) * 255
+    )}, ${Math.round(clamp(Number(b) || 0, 0, 1) * 255)})`;
+  }
+  return typeof value === 'string' && value.trim() && value !== 'transparent' ? value : undefined;
+};
+
 const compile = (gl, type, source) => {
   const shader = gl.createShader(type);
   if (!shader) return null;
@@ -257,7 +267,12 @@ const link = (gl, fragmentSource) => {
   const vertex = compile(gl, gl.VERTEX_SHADER, VERTEX);
   const fragment = compile(gl, gl.FRAGMENT_SHADER, fragmentSource);
   const program = gl.createProgram();
-  if (!vertex || !fragment || !program) return null;
+  if (!vertex || !fragment || !program) {
+    if (vertex) gl.deleteShader(vertex);
+    if (fragment) gl.deleteShader(fragment);
+    if (program) gl.deleteProgram(program);
+    return null;
+  }
   gl.attachShader(program, vertex);
   gl.attachShader(program, fragment);
   gl.bindAttribLocation(program, 0, 'aPosition');
@@ -307,6 +322,8 @@ const Dither = ({
   const containerRef = useRef(null);
   const canvasRef = useRef(null);
   const wakeRef = useRef(null);
+  const [contextLost, setContextLost] = useState(false);
+
   const settings = {
     waveSpeed,
     waveFrequency,
@@ -336,34 +353,86 @@ const Dither = ({
   useEffect(() => {
     const container = containerRef.current;
     const canvas = canvasRef.current;
-    const gl = canvas?.getContext('webgl2', {
+    if (!container || !canvas) return undefined;
+
+    const gl = canvas.getContext('webgl2', {
       alpha: true,
       premultipliedAlpha: true,
       antialias: false,
       depth: false,
-      stencil: false
+      stencil: false,
+      powerPreference: 'low-power'
     });
-    if (!container || !canvas || !gl) return undefined;
+    if (!gl) {
+      setContextLost(true);
+      return undefined;
+    }
 
-    const wave = link(gl, WAVE_FRAGMENT);
-    const dither = link(gl, DITHER_FRAGMENT);
-    if (!wave || !dither) return undefined;
+    let wave = null;
+    let dither = null;
+    let buffer = null;
+    let vao = null;
+    let field = null;
+    let framebuffer = null;
+    let lost = gl.isContextLost();
+    let disposed = false;
 
-    const buffer = gl.createBuffer();
-    const vao = gl.createVertexArray();
-    gl.bindVertexArray(vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    const cleanupGpu = () => {
+      if (gl.isContextLost()) return;
+      if (wave) gl.deleteProgram(wave.program);
+      if (dither) gl.deleteProgram(dither.program);
+      if (buffer) gl.deleteBuffer(buffer);
+      if (vao) gl.deleteVertexArray(vao);
+      if (field) gl.deleteTexture(field);
+      if (framebuffer) gl.deleteFramebuffer(framebuffer);
+      wave = null;
+      dither = null;
+      buffer = null;
+      vao = null;
+      field = null;
+      framebuffer = null;
+    };
 
-    const field = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, field);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    const framebuffer = gl.createFramebuffer();
+    const setupGpu = () => {
+      wave = link(gl, WAVE_FRAGMENT);
+      dither = link(gl, DITHER_FRAGMENT);
+      if (!wave || !dither) {
+        cleanupGpu();
+        return false;
+      }
+
+      buffer = gl.createBuffer();
+      vao = gl.createVertexArray();
+      field = gl.createTexture();
+      framebuffer = gl.createFramebuffer();
+      if (!buffer || !vao || !field || !framebuffer) {
+        cleanupGpu();
+        return false;
+      }
+
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+      gl.bindTexture(gl.TEXTURE_2D, field);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      return true;
+    };
+
+    if (lost || !setupGpu()) {
+      setContextLost(true);
+      if (!lost) {
+        gl.getExtension('WEBGL_lose_context')?.loseContext();
+        return undefined;
+      }
+    } else {
+      setContextLost(false);
+    }
 
     const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
@@ -404,6 +473,7 @@ const Dither = ({
     let visible = true;
 
     const allocate = () => {
+      if (lost || gl.isContextLost() || !field || !framebuffer) return;
       const s = settingsRef.current;
       view.cell = Math.max(1, Math.round(s.pixelSize * view.ratio));
       view.cellCss = view.cell / view.ratio;
@@ -422,6 +492,7 @@ const Dither = ({
     };
 
     const render = () => {
+      if (lost || gl.isContextLost() || !wave || !dither || !vao || !field || !framebuffer) return;
       const s = settingsRef.current;
       const expected = Math.max(1, Math.round(s.pixelSize * view.ratio));
       if (expected !== view.cell) allocate();
@@ -489,14 +560,15 @@ const Dither = ({
 
     const frame = now => {
       raf = 0;
-      if (!visible || document.hidden) return;
+      if (lost || !visible || document.hidden || gl.isContextLost()) return;
       const s = settingsRef.current;
       const dt = last ? clamp((now - last) / 1000, 0.0005, 0.05) : 1 / 60;
       last = now;
       if (!s.disableAnimation && !reduce) state.time += dt;
 
       const engaged = s.enableMouseInteraction && pointer.inside && !reduce;
-      state.presence += ((engaged ? 1 : 0) - state.presence) * (1 - Math.exp(-dt / (engaged ? 0.12 : 0.35)));
+      state.presence +=
+        ((engaged ? 1 : 0) - state.presence) * (1 - Math.exp(-dt / (engaged ? 0.12 : 0.35)));
       if (pointer.set) {
         const [tx, ty] = toUv(pointer.x, pointer.y);
         const follow = 1 - Math.exp(-dt / 0.06);
@@ -544,7 +616,7 @@ const Dither = ({
     };
 
     const wake = () => {
-      if (!raf && visible && !document.hidden) raf = requestAnimationFrame(frame);
+      if (!raf && !lost && visible && !document.hidden) raf = requestAnimationFrame(frame);
     };
 
     const resize = () => {
@@ -566,7 +638,8 @@ const Dither = ({
       const rect = container.getBoundingClientRect();
       pointer.x = event.clientX - rect.left;
       pointer.y = event.clientY - rect.top;
-      pointer.inside = pointer.x >= 0 && pointer.y >= 0 && pointer.x <= rect.width && pointer.y <= rect.height;
+      pointer.inside =
+        pointer.x >= 0 && pointer.y >= 0 && pointer.x <= rect.width && pointer.y <= rect.height;
       if (pointer.inside && !pointer.set) {
         const [x, y] = toUv(pointer.x, pointer.y);
         state.hx = x;
@@ -575,9 +648,32 @@ const Dither = ({
       }
     };
 
+    const onContextLost = event => {
+      event.preventDefault();
+      if (disposed) return;
+      lost = true;
+      cancelAnimationFrame(raf);
+      raf = 0;
+      last = 0;
+      setContextLost(true);
+    };
+
+    const onContextRestored = () => {
+      if (disposed) return;
+      if (setupGpu()) {
+        lost = false;
+        last = 0;
+        setContextLost(false);
+        allocate();
+        render();
+        wake();
+      }
+    };
+
     const onPointerMove = event => {
+      const wasInside = pointer.inside;
       locate(event);
-      wake();
+      if (pointer.inside || wasInside || state.presence > 0.002 || ripples.length > 0) wake();
     };
 
     const onPointerDown = event => {
@@ -613,6 +709,8 @@ const Dither = ({
       }
     });
     intersection.observe(container);
+    canvas.addEventListener('webglcontextlost', onContextLost);
+    canvas.addEventListener('webglcontextrestored', onContextRestored);
     window.addEventListener('pointermove', onPointerMove, { passive: true });
     window.addEventListener('pointerdown', onPointerDown, { passive: true });
     window.addEventListener('pointerup', onPointerUp, { passive: true });
@@ -623,6 +721,7 @@ const Dither = ({
 
     let lastDpr = settingsRef.current.dpr;
     wakeRef.current = () => {
+      if (lost) return;
       const s = settingsRef.current;
       if (s.dpr !== lastDpr) {
         lastDpr = s.dpr;
@@ -634,22 +733,20 @@ const Dither = ({
     };
 
     return () => {
+      disposed = true;
       cancelAnimationFrame(raf);
       wakeRef.current = null;
       resizeObserver.disconnect();
       intersection.disconnect();
+      canvas.removeEventListener('webglcontextlost', onContextLost);
+      canvas.removeEventListener('webglcontextrestored', onContextRestored);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', onPointerUp);
       document.documentElement.removeEventListener('pointerleave', onPointerLeave);
       document.removeEventListener('visibilitychange', onVisibility);
-      gl.deleteProgram(wave.program);
-      gl.deleteProgram(dither.program);
-      gl.deleteBuffer(buffer);
-      gl.deleteVertexArray(vao);
-      gl.deleteTexture(field);
-      gl.deleteFramebuffer(framebuffer);
+      cleanupGpu();
       if (!canvas.isConnected) gl.getExtension('WEBGL_lose_context')?.loseContext();
     };
   }, []);
@@ -658,9 +755,20 @@ const Dither = ({
     wakeRef.current?.();
   });
 
+  const bgFallback = toCssColor(backgroundColor);
+
   return (
-    <div ref={containerRef} className={`dither-container${className ? ` ${className}` : ''}`} style={style}>
-      <canvas ref={canvasRef} className="dither-canvas" aria-hidden="true" />
+    <div
+      ref={containerRef}
+      className={`dither-container${className ? ` ${className}` : ''}`}
+      style={{ backgroundColor: bgFallback, ...style }}
+    >
+      <canvas
+        ref={canvasRef}
+        className="dither-canvas"
+        aria-hidden="true"
+        style={contextLost ? { opacity: 0 } : undefined}
+      />
     </div>
   );
 };

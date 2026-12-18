@@ -52,6 +52,41 @@ const SORT_OPTIONS = [
   { value: 'az', label: 'A to Z' }
 ];
 
+function LazySandboxFrame({ title, srcDoc }) {
+  const holderRef = useRef(null);
+  const [visible, setVisible] = useState(
+    () => typeof IntersectionObserver === 'undefined'
+  );
+
+  useEffect(() => {
+    if (typeof IntersectionObserver === 'undefined') return undefined;
+    const el = holderRef.current;
+    if (!el) return undefined;
+    const observer = new IntersectionObserver(
+      ([entry]) => setVisible(entry.isIntersecting),
+      { rootMargin: '150px 0px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div ref={holderRef} className="w-full h-full">
+      {visible ? (
+        <iframe
+          title={title}
+          srcDoc={srcDoc}
+          sandbox="allow-scripts"
+          loading="lazy"
+          className="w-full h-full border-0 pointer-events-none"
+        />
+      ) : (
+        <div className="w-full h-full bg-[#F5F5F5]" />
+      )}
+    </div>
+  );
+}
+
 export default function VaultPage({ user, onLogout }) {
   const [items, setItems] = useState([]);
   const [isLoadingVault, setIsLoadingVault] = useState(true);
@@ -372,6 +407,12 @@ export default function VaultPage({ user, onLogout }) {
             description: `${imported.length} komponen disinkronkan ke Supabase.`,
             icon: <Check size={18} className="text-[#FF8C00]" />
           });
+        } else {
+          pushToast({
+            title: 'Format JSON tidak sesuai',
+            description: 'File JSON harus berupa array daftar komponen.',
+            icon: <AlertCircle size={18} className="text-[#FF8C00]" />
+          });
         }
       } catch (err) {
         pushToast({
@@ -413,7 +454,7 @@ export default function VaultPage({ user, onLogout }) {
           </span>
         </div>
 
-        <div className="hidden md:flex items-center justify-center justify-self-center">
+        <div className="hidden md:flex items-center justify-center justify-self-center pointer-events-none select-none overflow-hidden">
           <SplitFlapText
             words={['MODE ADMIN', 'VAULT COMPONENTS']}
             flipDuration={0.11}
@@ -437,7 +478,7 @@ export default function VaultPage({ user, onLogout }) {
           />
         </div>
 
-        <div className="flex items-center gap-2.5 justify-self-end">
+        <div className="relative z-30 flex items-center gap-2.5 justify-self-end">
           <SpecularButton
             size="sm"
             radius={12}
@@ -846,11 +887,9 @@ export default function VaultPage({ user, onLogout }) {
                     className="h-full group p-3 cursor-pointer flex flex-col"
                   >
                     <div className="relative h-52 sm:h-56 w-full rounded-xl bg-[#F5F5F5] border border-[#D3D3D3]/60 overflow-hidden">
-                      <iframe
+                      <LazySandboxFrame
                         title={item.title}
-                        srcDoc={buildSandboxDoc(item, '#F5F5F5')}
-                        sandbox="allow-scripts"
-                        className="w-full h-full border-0 pointer-events-none"
+                        srcDoc={buildSandboxDoc(item, '#F5F5F5', { frozen: true })}
                       />
 
                       {hoveredCardId === item.id && (
